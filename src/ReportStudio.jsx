@@ -1,3 +1,5 @@
+import StaffSignIn from "./StaffSignIn.jsx";
+import { staffToken } from "./hd-staff-session.js";
 import React, { useState, useEffect, useRef } from "react";
 import { LOGO_DATA_URL, SIGNATURE_DATA_URL } from "./brandAssets.js";
 
@@ -18,9 +20,10 @@ const DEFAULT_DOCTORS = [
 ];
 
 async function sbFetch(path, opts={}, key) {
+  const accessToken = await staffToken();
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     headers: {
-      apikey: key, Authorization: `Bearer ${key}`,
+      apikey: key, Authorization: `Bearer ${accessToken}`,
       "Content-Type": "application/json", Accept: "application/json",
       Prefer: "return=representation", ...opts.headers,
     }, ...opts,
@@ -33,7 +36,7 @@ async function sbFetch(path, opts={}, key) {
 async function aiGenerate(prompt) {
   const res = await fetch("/api/claude", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + await staffToken() },
     body: JSON.stringify({
       max_tokens: 1000,
       messages: [{ role: "user", content: prompt }],
@@ -352,7 +355,7 @@ export default function ReportStudio({ supabaseKey, prefillPatient, onPrefillUse
 
       const res = await fetch("/api/claude", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + await staffToken() },
         body: JSON.stringify({
           max_tokens: 1000,
           messages: [{ role: "user", content }],
@@ -822,6 +825,7 @@ ${isOB ? buildOBChartHtml(report.measurements) : ""}
 
   return (
     <div className="studio-wrap">
+      <StaffSignIn onSignedIn={() => { loadPatients(); loadDoctors(); if (tab === "cases") loadCases(); }} onSignedOut={() => { setPatients([]); setCases([]); setReport(defaultReport()); setPastedImages([]); setPatientSearch(""); }} />
       <div className="studio-tabs">
         <button className={`stab ${tab==="new"?"active":""}`} onClick={()=>setTab("new")}>✏️ New Report</button>
         <button className={`stab ${tab==="cases"?"active":""}`} onClick={()=>setTab("cases")}>📋 Saved Reports</button>

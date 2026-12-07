@@ -1,3 +1,4 @@
+import { staffToken } from "./hd-staff-session.js";
 import ReportStudio from "./ReportStudio.jsx";
 import LandingPage from "./LandingPage.jsx";
 import React, { useState } from "react";
@@ -8,10 +9,11 @@ const SUPABASE_URL = "https://acqahzuiozxfuqyqmgqr.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFjcWFoenVpb3p4ZnVxeXFtZ3FyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc5MTY5MjYsImV4cCI6MjA5MzQ5MjkyNn0.8BMl5bjtI0o23eAG5j5p53Pun_h1s8cecY6xiTVs6aE"
 
 async function sbFetch(path, opts = {}) {
+  const accessToken = await staffToken(false);
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     headers: {
       apikey: SUPABASE_ANON_KEY,
-      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      Authorization: `Bearer ${accessToken || SUPABASE_ANON_KEY}`,
       "Content-Type": "application/json",
       Accept: "application/json",
       Prefer: "return=representation",

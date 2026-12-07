@@ -1,3 +1,4 @@
+import { requireStaff } from "../server/hd-staff-auth.js";
 // Vercel serverless function: /api/claude
 // Proxies requests to OpenAI's API so the API key stays server-side
 // and the browser doesn't hit CORS issues.
@@ -5,9 +6,12 @@
 // and converts it to OpenAI's chat completions format.
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cache-Control', 'no-store');
+  const origin = req.headers.origin;
+  if (origin && origin !== `https://${req.headers.host}` && !/^http:\/\/localhost:\d+$/.test(origin)) return res.status(403).json({ error: 'Origin not allowed.' });
+  if (origin) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); }
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -17,13 +21,18 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
+  const staff = await requireStaff(req);
+  if (staff.error) return res.status(staff.status).json({ error: staff.error });
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
     return res.status(500).json({ error: 'Server is missing OPENAI_API_KEY environment variable. Add it in Vercel → Settings → Environment Variables.' });
   }
 
   try {
-    const { messages, max_tokens } = req.body;
+    const { messages, max_tokens } = req.body || {};
+    if (!Array.isArray(messages) || messages.length < 1 || messages.length > 30 || JSON.stringify(messages).length > 8 * 1024 * 1024) return res.status(400).json({ error: 'Provide a valid report request with at most 30 messages and 8 MB of content.' });
+    if (messages.some(m => !m || !['system','user','assistant'].includes(m.role) || (typeof m.content !== 'string' && !Array.isArray(m.content)))) return res.status(400).json({ error: 'Invalid message format.' });
+    if (max_tokens != null && (!Number.isFinite(Number(max_tokens)) || Number(max_tokens) < 1 || !Number.isInteger(Number(max_tokens)))) return res.status(400).json({ error: 'Invalid output limit.' });
 
     // Convert Anthropic-style message content (array of {type:'text'|'image', ...})
     // into OpenAI chat completions format (array of {type:'text'|'image_url', ...}).
@@ -53,7 +62,7 @@ export default async function handler(req, res) {
       },
       body: JSON.stringify({
         model: 'gpt-4o',
-        max_tokens: max_tokens || 1000,
+        max_tokens: Math.min(Number(max_tokens) || 1000, 4000),
         messages: openaiMessages,
       }),
     });
@@ -69,7 +78,7 @@ export default async function handler(req, res) {
     const text = data.choices?.[0]?.message?.content || '';
     return res.status(200).json({ content: [{ type: 'text', text }] });
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: 'AI request could not complete. Please retry.' });
   }
 }
 
